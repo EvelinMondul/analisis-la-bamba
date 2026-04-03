@@ -1,0 +1,716 @@
+---
+title: "Actividad Aplicada: De las letras a la construcción del vocabulario"
+author: "Evelin Mondul"
+date: "`r format(Sys.Date(), '%d de %B de %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    theme: flatly
+    highlight: tango
+    number_sections: false
+    code_folding: hide
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+options(encoding = "UTF-8")
+set.seed(42)
+```
+
+```{r}
+#librerias 
+library(knitr)
+library(kableExtra)
+library(ggplot2)
+library(dplyr)
+library(tokenizers)
+library(tidyr)
+library(stopwords)
+library(SnowballC)
+library(stringr)
+
+```
+
+```{r versiones, echo=FALSE}
+paquetes <- c("tokenizers", "stringr", "dplyr", "ggplot2",
+              "knitr", "kableExtra", "SnowballC", "stopwords", "tidyr")
+cat("Versiones de paquetes utilizados:\n")
+for (p in paquetes) {
+  if (requireNamespace(p, quietly = TRUE)) {
+    cat(sprintf("  %-15s %s\n", p, as.character(packageVersion(p))))
+  }
+}
+cat(sprintf("\n  R version: %s\n", R.version$version.string))
+```
+
+------------------------------------------------------------------------
+
+# 1.Descripción del texto
+
+## Canción seleccionada
+
+```{r imagen_bamba, echo=FALSE, out.width="50%", fig.align="center"}
+knitr::include_graphics("images/bamba.jpg")
+```
+
+*Figura 1. Representación cultural de “La Bamba”*
+
+La canción seleccionada es **"La Bamba"**, una pieza tradicional mexicana originaria del estado de Veracruz y considerada de **dominio público**. Es una de las obras del folclore hispanoamericano más reconocidas a nivel mundial y fue popularizada internacionalmente por Ritchie Valens en 1958.
+
+Esta canción fue elegida por tres razones principales:
+
+- Su vocabulario es **accesible y variado**, ya que incluye sustantivos, verbos, adverbios y palabras funcionales que permiten ilustrar distintos conceptos del análisis léxico.
+- Presenta **estructuras repetitivas**, lo que facilita la identificación de patrones de tokenización y frecuencia.
+- Al pertenecer al **dominio público**, su uso no presenta restricciones para fines académicos.
+
+## Fragmento utilizado
+
+Definimos el fragmento textual que se empleará en todas las secciones
+del análisis:
+
+```{r texto}
+# **Nota técnica:**  
+# El objeto `texto` se reutiliza en todas las secciones.  
+# Las tildes se omiten dentro del código R para evitar problemas de *encoding*,  pero se mantienen en el texto explicativo del documento.
+texto <- "Para bailar la bamba
+Para bailar la bamba se necesita
+Una poca de gracia
+Una poca de gracia y otra cosita
+Ay arriba y arriba
+Ay arriba y arriba y arriba ire
+Yo no soy marinero
+Yo no soy marinero soy capitan
+Bamba bamba
+Bamba bamba bamba"
+
+cat(texto)
+```
+
+```{r info_basica}
+n_lineas     <- length(strsplit(texto, "\n")[[1]])
+n_caracteres <- nchar(texto)
+cat(sprintf("Numero de lineas    : %d\n", n_lineas))
+cat(sprintf("Numero de caracteres: %d\n", n_caracteres))
+```
+
+------------------------------------------------------------------------
+
+# 2.Léxicos
+
+## ¿Qué es un léxico?
+
+Un **léxico** es el conjunto de palabras que pertenecen a un idioma o a
+un dominio específico. En la práctica, funciona como un diccionario que
+define qué términos son significativos dentro de un contexto
+determinado.
+
+En el Procesamiento de Lenguaje Natural (PLN), el léxico define el
+vocabulario que un modelo puede reconocer y procesar. Las palabras que
+no forman parte de él suelen ignorarse, reemplazarse o descomponerse en
+unidades más pequeñas. Por esta razón, la construcción del léxico es un
+paso fundamental antes de la tokenización y el modelado.
+
+## Construcción del léxico
+
+A continuación se presenta un léxico de **15 entradas** derivadas del
+fragmento de *"La Bamba"*, con su respectiva categoría conceptual e
+interpretación:
+
+```{r lexico}
+lexico <- data.frame(
+  Item_Lexico = c(
+    "bailar", "bamba",    "necesita", "gracia",  "cosita",
+    "arriba", "ire",      "marinero", "capitan", "poca",
+    "para",   "una",      "yo",       "no",      "soy"
+  ),
+  Categoria = c(
+    "accion",            "baile/cancion",      "accion",
+    "emocion/cualidad",  "objeto",           "lugar/direccion",
+    "accion",            "persona/rol",      "persona/rol",
+    "cantidad",          "funcion",          "determinante",
+    "pronombre",         "negacion",         "verbo copulativo"
+  ),
+  Descripcion = c(
+    "Ejecutar movimientos de baile; accion central de la cancion.",
+    "Nombre del baile y de la cancion; de origen veracruzano.",
+    "Tener como requisito o condicion; expresa una exigencia.",
+    "Elegancia, donaire y encanto natural; cualidad necesaria para bailar.",
+    "Diminutivo afectivo de cosa; algo indefinido pero indispensable.",
+    "Direccion hacia un nivel superior; tambien expresa entusiasmo.",
+    "Primera persona singular del futuro de ir; movimiento proyectado.",
+    "Persona que trabaja en un barco; identidad que el hablante niega.",
+    "Oficial de mayor rango en un barco; identidad que el hablante reivindica.",
+    "Cantidad pequena o indefinida de algo.",
+    "Preposicion que indica proposito o finalidad.",
+    "Articulo indeterminado femenino singular.",
+    "Pronombre personal de primera persona singular; marca identidad.",
+    "Particula de negacion; clave para la construccion de identidad.",
+    "Forma del verbo ser en primera persona; expresa identidad o estado."
+  ),
+  stringsAsFactors = FALSE
+)
+
+kable(lexico,
+      col.names = c("Ítem léxico", "Categoría", "Descripción"),
+      caption   = "Tabla 1. Léxico derivado del fragmento de 'La Bamba'") |>
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = TRUE,
+    font_size = 14
+  ) |>
+  column_spec(1, bold = TRUE, width = "8em") |>
+  column_spec(2, width = "14em", color = "#2c7bb6") |>
+  column_spec(3, width = "40em") |>
+  row_spec(0, bold = TRUE)
+```
+
+## Distribución por categoría conceptual
+
+```{r lexico_dist, fig.cap="Figura 1. Distribución de entradas léxicas por categoría conceptual"}
+lexico |>
+  count(Categoria, name = "Numero de entradas") |>
+  ggplot(aes(x = Categoria, y = `Numero de entradas`, fill = Categoria)) +
+  geom_col(show.legend = FALSE) +
+  coord_flip() +
+  theme_minimal()
+
+```
+
+La mayoría de las entradas corresponden a **palabras de contenido**
+(acciones y roles), lo que refleja la naturaleza narrativa y expresiva
+de la canción. Las palabras funcionales (*para*, *una*, *no*) son pocas,
+pero estructuralmente importantes: la negación **"no"**, por ejemplo, es
+central en el verso *"Yo no soy marinero, soy capitán"*, donde define la
+identidad del hablante. En PLN, este tipo de palabras suele eliminarse
+durante la normalización, aunque en contextos de análisis semántico
+profundo conviene conservarlas.
+
+------------------------------------------------------------------------
+
+# 3. Fonemas, grafemas y morfemas
+
+## Definiciones conceptuales
+
+Antes de construir un vocabulario, es útil comprender tres unidades
+lingüísticas básicas que subyacen a toda representación textual en PLN:
+
+| Unidad | Definición | Nivel |
+|----------------------|------------------------------|--------------------|
+| **Fonema** | Unidad mínima de **sonido** que distingue significados en el lenguaje oral. No tiene significado por sí mismo, pero su presencia o ausencia cambia el sentido de una palabra. | Oral |
+| **Grafema** | Unidad mínima de la **escritura**; letra o grupo de letras que representa un fonema en el sistema escrito. | Escrito |
+| **Morfema** | Unidad mínima portadora de **significado**. Puede ser libre (raíz) o ligado (prefijo o sufijo). | Semántico |
+
+En español, la correspondencia grafema-fonema es casi biunívoca: cada
+letra suele representar un único sonido. Sin embargo, existen
+excepciones importantes, como el dígrafo **rr** —un solo fonema vibrante
+múltiple representado por dos letras— o la letra **c**, que representa
+/k/ o /s/ según el contexto vocálico.
+
+## Ilustración con palabras del texto
+
+```{r fon_graf_morf}
+analisis <- data.frame(
+  Palabra = c("bailar", "marinero", "necesita", "arriba", "capitan"),
+  Fonemas = c(
+    "/b/ /a/ /i/ /l/ /a/ /r/  ->  6 fonemas",
+    "/m/ /a/ /r/ /i/ /n/ /e/ /r/ /o/  ->  8 fonemas",
+    "/n/ /e/ /s/ /e/ /s/ /i/ /t/ /a/  ->  8 fonemas",
+    "/a/ /r/ /r/ /i/ /b/ /a/  ->  6 fonemas",
+    "/k/ /a/ /p/ /i/ /t/ /a/ /n/  ->  7 fonemas"
+  ),
+  Grafemas = c(
+    "b-a-i-l-a-r  ->  6 grafemas",
+    "m-a-r-i-n-e-r-o  ->  8 grafemas",
+    "n-e-c-e-s-i-t-a  ->  8 grafemas",
+    "a-rr-i-b-a  ->  5 grafemas  (rr = 1 grafema)",
+    "c-a-p-i-t-a-n  ->  7 grafemas"
+  ),
+  Morfemas = c(
+    "bail- (raíz léxica) + -ar (sufijo de infinitivo)",
+"marin- (raíz léxica) + -ero (sufijo de oficio/agente)",
+"necesit- (raíz léxica) + -a (desinencia 3ª persona singular, presente)",
+"arriba → morfema libre (adverbio de lugar)",
+"capitan → morfema libre (no segmentable sincrónicamente)"
+  ),
+  stringsAsFactors = FALSE
+)
+
+kable(analisis,
+      col.names = c("Palabra", "Fonemas", "Grafemas", "Morfemas"),
+      caption   = "Tabla 2. Análisis fonológico, grafémico y morfológico de cinco palabras del texto") |>
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = TRUE) |>
+  column_spec(1, bold = TRUE, width = "7em") |>
+  column_spec(2:4, width = "22em")
+```
+
+```{r conteo_fig, fig.cap="Figura 2. Comparación del número de fonemas y grafemas por palabra"}
+
+conteos <- data.frame(
+  Palabra  = c("bailar", "marinero", "necesita", "arriba", "capitan"),
+  Fonemas  = c(6, 8, 8, 6, 7),
+  Grafemas = c(6, 8, 8, 5, 7)
+)
+
+conteos |>
+  pivot_longer(cols = c(Fonemas, Grafemas),
+               names_to = "Unidad", values_to = "Cantidad") |>
+  ggplot(aes(x = Palabra, y = Cantidad, fill = Unidad)) +
+  geom_col(position = "dodge", width = 0.6) +
+  geom_text(aes(label = Cantidad),
+            position = position_dodge(width = 0.6),
+            vjust = -0.4, size = 4.5) +
+  scale_fill_manual(values = c("Fonemas" = "#2c7bb6", "Grafemas" = "#d7191c")) +
+  labs(title    = "Fonemas vs. Grafemas por palabra",
+       subtitle = "Fragmento de 'La Bamba'",
+       x = "Palabra", y = "Cantidad", fill = "Unidad") +
+  ylim(0, 10) +
+  theme_minimal(base_size = 13)
+```
+
+En la mayoría de las palabras analizadas, el número de fonemas y
+grafemas coincide, lo que refleja la alta regularidad ortográfica del
+español. La única excepción es **arriba**, donde el dígrafo *rr*
+representa un único fonema vibrante múltiple con dos letras, produciendo
+una diferencia de una unidad entre ambos conteos. A nivel morfológico,
+palabras como *bailar* y *marinero* presentan una estructura claramente
+segmentable (raíz + afijo), mientras que *arriba* y *capitán* funcionan
+como morfemas libres. Esta distinción es relevante en PLN porque los
+algoritmos de *stemming* y lematización operan precisamente sobre la
+estructura morfológica de las palabras.
+
+------------------------------------------------------------------------
+
+# 4. Tokenización
+
+## ¿Qué es un token?
+
+Un **token** es la unidad mínima en que se divide un texto para ser
+procesado por un modelo de lenguaje. Este proceso de segmentación se
+denomina **tokenización** y puede operar en distintos niveles de
+granularidad: oraciones, palabras o caracteres individuales.
+
+La elección del nivel de tokenización no es trivial: determina
+directamente qué información queda disponible para el modelo y qué
+información se pierde en el proceso.
+
+## Tokenización por oraciones
+
+```{r tok_oraciones}
+
+tokens_oraciones <- tokenize_sentences(
+  gsub("\n", ". ", texto))[[1]]
+
+cat(sprintf("Total de oraciones detectadas: %d\n\n", length(tokens_oraciones)))
+
+oraciones_df <- data.frame(
+  N       = seq_along(tokens_oraciones),
+  Oracion = tokens_oraciones,
+  stringsAsFactors = FALSE
+)
+
+kable(oraciones_df,
+      col.names = c("#", "Oración"),
+      caption   = "Tabla 3. Resultado de la tokenización por oraciones") |>
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = TRUE) |>
+  column_spec(1, bold = TRUE, width = "3em")
+```
+
+## Tokenización por palabras
+
+```{r tok_palabras}
+tokens_palabras <- tokenize_words(texto)[[1]]
+
+cat(sprintf("Total de tokens (palabras)  : %d\n", length(tokens_palabras)))
+cat(sprintf("Tokens unicos (vocabulario) : %d\n\n", length(unique(tokens_palabras))))
+
+freq_df <- as.data.frame(table(tokens_palabras), stringsAsFactors = FALSE) |>
+  setNames(c("Token", "Frecuencia")) |>
+  dplyr::arrange(dplyr::desc(Frecuencia))
+
+kable(head(freq_df, 10),
+      caption = "Tabla 4. Top 10 de tokens más frecuentes (tokenización por palabras)") |>
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = FALSE)
+```
+
+```{r tok_palabras_plot, fig.cap="Figura 3. Frecuencia de los 10 tokens más comunes en el fragmento"}
+ggplot(head(freq_df, 10),
+       aes(x = reorder(Token, Frecuencia), y = Frecuencia)) +
+  geom_col(fill = "#2c7bb6", width = 0.7) +
+  geom_text(aes(label = Frecuencia), hjust = -0.3, size = 4.5) +
+  coord_flip() +
+  labs(title    = "Top 10 tokens mas frecuentes",
+       subtitle = "Tokenizacion por palabras - 'La Bamba'",
+       x = "Token", y = "Frecuencia") +
+  ylim(0, max(head(freq_df, 10)$Frecuencia) + 1) +
+  theme_minimal(base_size = 13)
+```
+
+## Tokenización a nivel de caracteres
+
+```{r tok_caracteres}
+tokens_chars <- tokenize_characters(texto, strip_non_alphanum = TRUE)[[1]]
+
+cat(sprintf("Total de caracteres (alfanumericos): %d\n", length(tokens_chars)))
+cat(sprintf("Caracteres unicos                  : %d\n\n", length(unique(tokens_chars))))
+cat("Muestra (primeros 50 caracteres):\n")
+cat(paste(tokens_chars[1:50], collapse = " "), "...\n")
+```
+
+```{r tok_chars_plot, fig.cap="Figura 4. Frecuencia de caracteres únicos en el texto"}
+freq_chars <- as.data.frame(table(tokens_chars), stringsAsFactors = FALSE) |>
+  setNames(c("Caracter", "Frecuencia")) |>
+  dplyr::arrange(dplyr::desc(Frecuencia))
+
+ggplot(freq_chars,
+       aes(x = reorder(Caracter, Frecuencia), y = Frecuencia)) +
+  geom_col(fill = "#756bb1", width = 0.7) +
+  geom_text(aes(label = Frecuencia), hjust = -0.3, size = 3.5) +
+  coord_flip() +
+  labs(title    = "Frecuencia de caracteres unicos",
+       subtitle = "Tokenizacion por caracteres - 'La Bamba'",
+       x = "Caracter", y = "Frecuencia") +
+  ylim(0, max(freq_chars$Frecuencia) + 5) +
+  theme_minimal(base_size = 12)
+```
+
+## Resumen comparativo
+
+```{r resumen_tok}
+resumen_tok <- data.frame(
+  Estrategia    = c("Por oraciones", "Por palabras", "Por caracteres"),
+  Total_tokens  = c(length(tokens_oraciones),
+                    length(tokens_palabras),
+                    length(tokens_chars)),
+  Tokens_unicos = c(length(unique(tokens_oraciones)),
+                    length(unique(tokens_palabras)),
+                    length(unique(tokens_chars))),
+  stringsAsFactors = FALSE
+)
+
+kable(resumen_tok,
+      col.names = c("Estrategia", "Total de tokens", "Tokens únicos"),
+      caption   = "Tabla 5. Resumen comparativo de las tres estrategias de tokenización") |>
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = FALSE) |>
+  column_spec(1, bold = TRUE)
+```
+
+Las tres estrategias producen resultados cualitativamente distintos. La
+tokenización por **oraciones** detecta la estructura versicular de la
+canción. La tokenización por **palabras** es el nivel más informativo
+para el PLN clásico: revela que *bamba*, *arriba* e *y* son los tokens
+más frecuentes, lo que evidencia el carácter repetitivo de la letra. La
+tokenización por **caracteres** muestra que la vocal *a* domina el
+texto, un resultado esperable dada la alta densidad vocálica del
+español. La elección de la estrategia depende siempre del objetivo del
+análisis: las palabras son el nivel estándar en PLN clásico, mientras
+que los caracteres resultan útiles en modelos de lenguaje modernos y en
+tareas de corrección ortográfica.
+
+------------------------------------------------------------------------
+
+# 5. Diferentes tipos de tokenizadores
+
+## Tokenización basada en expresiones regulares
+
+Las **expresiones regulares** (*regex*) son patrones formales que
+permiten identificar, extraer y manipular estructuras específicas dentro
+de un texto. Constituyen uno de los enfoques más utilizados en el
+preprocesamiento de PLN cuando los patrones objetivo son predecibles y
+siguen un formato reconocible.
+
+A diferencia de la tokenización simple por espacios, las *regex*
+permiten definir con precisión qué tipo de secuencia debe considerarse
+un token, lo que las convierte en herramientas transparentes y
+computacionalmente eficientes para tareas de extracción de entidades.
+
+```{r texto_linea}
+
+texto_linea <- gsub("\n", " ", texto)
+cat(texto_linea)
+```
+
+## Patrón 1: palabras que terminan en vocal
+
+Este patrón captura todas las palabras que terminan en vocal (a, e, i,
+o, u). En español, la mayoría de las palabras son llanas o esdrújulas y
+terminan en vocal, por lo que este patrón identifica un rasgo fonológico
+característico del idioma.
+
+```{r patron1}
+patron1  <- "[a-zA-Z]+[aeiouAEIOU]\\b"
+matches1 <- unlist(str_extract_all(texto_linea, patron1))
+
+cat(sprintf("Patron               : %s\n", patron1))
+cat(sprintf("Total coincidencias  : %d\n", length(matches1)))
+cat(sprintf("Unicas               : %d\n\n", length(unique(matches1))))
+print(unique(matches1))
+```
+
+```{r patron1_tabla}
+freq1 <- as.data.frame(table(matches1), stringsAsFactors = FALSE) |>
+  setNames(c("Token", "Frecuencia")) |>
+  dplyr::arrange(dplyr::desc(Frecuencia))
+
+kable(freq1,
+      caption = "Tabla 6. Palabras que terminan en vocal (Patrón 1)") |>
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = FALSE)
+```
+
+## Patrón 2: palabras que comienzan con mayúscula
+
+Este patrón extrae las palabras que inician con letra mayúscula. En el
+fragmento analizado, estas palabras corresponden a los **inicios de
+verso**, lo que permite identificar la estructura estrófica de la
+canción. En textos más complejos, este patrón es útil para detectar
+**entidades nombradas** o marcadores de inicio de oración.
+
+```{r patron2}
+patron2  <- "\\b[A-Z][a-z]+"
+matches2 <- unlist(str_extract_all(texto_linea, patron2))
+
+cat(sprintf("Patron               : %s\n", patron2))
+cat(sprintf("Total coincidencias  : %d\n", length(matches2)))
+cat(sprintf("Unicas               : %d\n\n", length(unique(matches2))))
+print(unique(matches2))
+```
+
+```{r patron2_tabla}
+freq2 <- as.data.frame(table(matches2), stringsAsFactors = FALSE) |>
+  setNames(c("Token", "Frecuencia")) |>
+  dplyr::arrange(dplyr::desc(Frecuencia))
+
+kable(freq2,
+      caption = "Tabla 7. Palabras que comienzan con mayúscula (Patrón 2)") |>
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = FALSE)
+```
+
+## Patrón 3 (adicional): palabras de tres letras o menos
+
+Este patrón extrae palabras cortas —de uno a tres caracteres—. En PLN,
+estas palabras suelen coincidir con **palabras vacías** (*stopwords*) o
+palabras funcionales como artículos, preposiciones y conjunciones. Por
+ello, este patrón resulta útil para identificar candidatos a eliminación
+durante la etapa de normalización.
+
+```{r patron3}
+patron3  <- "\\b[a-zA-Z]{1,3}\\b"
+matches3 <- unlist(str_extract_all(texto_linea, patron3))
+
+cat(sprintf("Patron               : %s\n", patron3))
+cat(sprintf("Total coincidencias  : %d\n", length(matches3)))
+cat(sprintf("Unicas               : %d\n\n", length(unique(matches3))))
+print(unique(matches3))
+```
+
+```{r resumen_regex}
+resumen_regex <- data.frame(
+  Patron = c(patron1, patron2, patron3),
+  Descripcion = c(
+    "Palabras que terminan en vocal",
+    "Palabras que comienzan con mayuscula",
+    "Palabras de 1 a 3 caracteres (posibles stopwords)"
+  ),
+  Total = c(length(matches1), length(matches2), length(matches3)),
+  Unicos = c(length(unique(matches1)),
+             length(unique(matches2)),
+             length(unique(matches3))),
+  stringsAsFactors = FALSE
+)
+
+kable(resumen_regex,
+      col.names = c("Patrón regex", "Descripción", "Total", "Únicos"),
+      caption   = "Tabla 8. Resumen de los tres patrones regex aplicados al texto") |>
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = TRUE) |>
+  column_spec(1, bold = TRUE, width = "18em")
+```
+
+El **patrón 1** confirma que la gran mayoría de palabras en español
+terminan en vocal, rasgo fonológico estructural del idioma. El **patrón
+2** identifica los inicios de verso de la canción, comportándose como un
+detector rudimentario de estructura poética. El **patrón 3** captura
+palabras cortas que coinciden casi exactamente con las *stopwords* del
+fragmento (*la*, *se*, *de*, *y*, *no*, *ay*), lo que anticipa la etapa
+de normalización de la siguiente sección. Este enfoque basado en reglas
+es transparente y eficiente cuando los patrones son predecibles, aunque
+no escala bien ante texto informal o altamente variable.
+
+------------------------------------------------------------------------
+
+# 6. Normalización de palabras
+
+## ¿Qué es la normalización?
+
+En PLN, la **normalización** consiste en transformar las distintas
+formas superficiales de las palabras en representaciones más
+consistentes y uniformes. Su objetivo principal es **reducir el tamaño
+del vocabulario** y eliminar variabilidad innecesaria antes del
+modelado.
+
+Las técnicas más comunes son:
+
+-   **Conversión a minúsculas:** unifica formas como *Bamba* y *bamba*
+    en un solo token.
+-   **Eliminación de puntuación:** remueve signos que no aportan
+    significado léxico.
+-   **Eliminación de *stopwords*:** descarta palabras funcionales de
+    alta frecuencia y bajo contenido semántico.
+-   ***Stemming*****:** reduce cada palabra a su raíz morfológica
+    mediante reglas heurísticas, sin garantizar que el resultado sea una
+    palabra válida del idioma.
+
+## Aplicación paso a paso
+
+```{r paso0}
+tokens_base <- tokenize_words(texto, lowercase = FALSE)[[1]]
+vocab_base  <- sort(unique(tokens_base))
+cat(sprintf("Vocabulario base           : %d palabras unicas\n", length(vocab_base)))
+cat(paste(vocab_base, collapse = ", "))
+```
+
+```{r paso1}
+tokens_lower <- tolower(tokens_base)
+vocab_lower  <- sort(unique(tokens_lower))
+cambiaron    <- setdiff(tokens_base, tokens_lower)
+
+cat(sprintf("Tras conversion a minusculas: %d palabras unicas\n", length(vocab_lower)))
+cat("Tokens que cambiaron: ")
+cat(paste(sort(unique(cambiaron)), collapse = ", "), "\n")
+```
+
+```{r paso2}
+tokens_nopunct <- gsub("[[:punct:]]", "", tokens_lower)
+tokens_nopunct <- tokens_nopunct[nchar(tokens_nopunct) > 0]
+vocab_nopunct  <- sort(unique(tokens_nopunct))
+cat(sprintf("Tras eliminacion de puntuacion: %d palabras unicas\n", length(vocab_nopunct)))
+```
+
+```{r paso3}
+stops_es    <- stopwords("es", source = "snowball")
+tokens_nosw <- tokens_nopunct[!tokens_nopunct %in% stops_es]
+vocab_nosw  <- sort(unique(tokens_nosw))
+eliminadas  <- tokens_nopunct[tokens_nopunct %in% stops_es]
+
+cat(sprintf("Tras eliminacion de stopwords: %d palabras unicas\n", length(vocab_nosw)))
+cat("Stopwords eliminadas: ")
+cat(paste(sort(unique(eliminadas)), collapse = ", "), "\n")
+```
+
+```{r paso4}
+stems       <- wordStem(tokens_nosw, language = "spanish")
+vocab_stems <- sort(unique(stems))
+cat(sprintf("Tras stemming              : %d stems unicos\n\n", length(vocab_stems)))
+cat(paste(vocab_stems, collapse = ", "))
+```
+
+```{r stem_tabla}
+stem_df <- data.frame(
+  Palabra_original = tokens_nosw,
+  Stem             = stems,
+  stringsAsFactors = FALSE
+) |>
+  dplyr::distinct() |>
+  dplyr::arrange(Palabra_original)
+
+kable(stem_df,
+      col.names = c("Palabra original", "Stem producido"),
+      caption   = "Tabla 9. Comparación entre la palabra original y el stem generado (SnowballC, español)") |>
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = FALSE) |>
+  column_spec(1, width = "15em") |>
+  column_spec(2, width = "15em", color = "#d7191c")
+```
+
+## Resumen comparativo de etapas
+
+```{r resumen_norm}
+resumen_norm <- data.frame(
+  Etapa = c("0. Tokenización base", "1. Minúsculas",
+            "2. Sin puntuación",    "3. Sin stopwords", "4. Stemming"),
+  Vocab_unico = c(length(vocab_base),   length(vocab_lower),
+                  length(vocab_nopunct),length(vocab_nosw),
+                  length(vocab_stems)),
+  Ejemplo = c(paste(head(vocab_base,    5), collapse = ", "),
+              paste(head(vocab_lower,   5), collapse = ", "),
+              paste(head(vocab_nopunct, 5), collapse = ", "),
+              paste(head(vocab_nosw,    5), collapse = ", "),
+              paste(head(vocab_stems,   5), collapse = ", ")),
+  stringsAsFactors = FALSE
+)
+
+kable(resumen_norm,
+      col.names = c("Etapa de normalización", "Vocabulario único",
+                    "Primeras 5 entradas"),
+      caption   = "Tabla 10. Evolución del vocabulario a lo largo de las etapas de normalización") |>
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = TRUE) |>
+  column_spec(1, bold = TRUE)
+```
+
+```{r resumen_norm_plot, fig.cap="Figura 5. Reducción progresiva del vocabulario por etapa de normalización"}
+resumen_norm$Etapa <- factor(resumen_norm$Etapa, levels = resumen_norm$Etapa)
+
+ggplot(resumen_norm, aes(x = Etapa, y = Vocab_unico, group = 1)) +
+  geom_line(color = "#d7191c", linewidth = 1.3) +
+  geom_point(color = "#d7191c", size = 5) +
+  geom_text(aes(label = Vocab_unico), vjust = -1, size = 4.5) +
+  labs(title    = "Reduccion del vocabulario por etapa de normalizacion",
+       subtitle = "Fragmento de 'La Bamba'",
+       x = "Etapa", y = "Palabras unicas") +
+  ylim(0, max(resumen_norm$Vocab_unico) + 3) +
+  theme_minimal(base_size = 12) +
+  theme(axis.text.x = element_text(angle = 18, hjust = 1))
+```
+
+El vocabulario parte de **`r length(vocab_base)`** palabras únicas y se
+reduce progresivamente hasta **`r length(vocab_stems)`** *stems* al
+aplicar todas las etapas. La eliminación de *stopwords* es el paso con
+mayor impacto, dado que palabras como *la*, *se*, *de* e *y* son muy
+frecuentes en el fragmento pero aportan poco contenido semántico. El
+*stemming* produce formas como *bail* o *necesit*, que no son palabras
+válidas en español, pero unifican variantes morfológicas bajo una misma
+raíz, lo cual puede ser útil o perjudicial según la tarea. Es importante
+señalar que palabras como *no* y *yo* fueron eliminadas como
+*stopwords*, pese a ser centrales para la identidad del hablante en el
+verso *"Yo no soy marinero, soy capitán"*. Esto ilustra que la
+normalización debe ser una decisión consciente y dependiente del
+objetivo del análisis, y no un paso automático e irreflexivo.
+
+------------------------------------------------------------------------
+
+# 7. Conclusiones
+
+A lo largo de esta actividad se construyó un *pipeline* léxico
+reproducible sobre el fragmento de *"La Bamba"*, recorriendo de forma
+sistemática las etapas del preprocesamiento en PLN. El análisis mostró
+que incluso un texto breve contiene palabras con funciones diversas:
+algunas aportan contenido semántico (*bailar*, *marinero*, *capitán*),
+mientras que otras son funcionales, pero estructuralmente clave (*no*,
+*yo*, *para*).
+
+La tokenización evidenció que la granularidad determina la información
+disponible: las palabras revelan patrones léxicos; los caracteres,
+rasgos fonéticos; y las oraciones, la estructura del discurso. Por su
+parte, las expresiones regulares permitieron extraer patrones de forma
+precisa.
+
+Finalmente, la normalización redujo el vocabulario, pero con pérdida de
+información: el *stemming* simplifica la morfología y la eliminación de
+*stopwords* puede afectar el contenido semántico. En consecuencia, estas
+decisiones deben ajustarse al objetivo del análisis y al contexto
+lingüístico.
+
+------------------------------------------------------------------------
+
+*Documento generado con R `r getRversion()` \|
+`r format(Sys.Date(), "%B %Y")`*
